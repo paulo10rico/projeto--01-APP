@@ -1,447 +1,443 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { Clock, Heart, MessageCircle, Shield, Sparkles, Trophy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
-import { Heart, MessageCircle, Calendar, TrendingUp, Sparkles, Clock } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
-type CheckInData = {
-  date: string
-  alcohol: boolean
-  tobacco: boolean
-  feeling?: string
-}
+type Substance = "alcohol" | "cigarette" | "both"
+type Message = { role: "user" | "assistant"; content: string }
 
-type Message = {
-  role: "user" | "assistant"
-  content: string
-}
+const motivationalPhrases = [
+  "Um dia de cada vez ✨",
+  "Você já venceu hoje 💙",
+  "Seu esforço está valendo a pena 🎯",
+  "Cada momento conta",
+  "Você é mais forte do que imagina",
+  "O progresso é seu, ninguém tira isso de você"
+]
 
-export default function Home() {
-  const [daysClean, setDaysClean] = useState({ alcohol: 0, tobacco: 0 })
-  const [todayChecked, setTodayChecked] = useState(false)
-  const [feeling, setFeeling] = useState("")
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content: "Olá! Estou aqui para apoiar você nessa jornada. Como você está se sentindo hoje?"
-    }
-  ])
-  const [userInput, setUserInput] = useState("")
-  const [showExercise, setShowExercise] = useState(false)
+const milestones = [
+  { days: 1, message: "Primeiro dia! Você deu o passo mais importante 💙" },
+  { days: 3, message: "3 dias! Seu corpo já está se recuperando ✨" },
+  { days: 7, message: "Uma semana! Você está incrível 🎉" },
+  { days: 15, message: "15 dias! Sua mente está mais clara 🧠" },
+  { days: 30, message: "Um mês! Parabéns, seu corpo e mente agradecem 🎊" },
+  { days: 60, message: "2 meses! Você provou que é capaz 💪" },
+  { days: 90, message: "3 meses! Transformação real acontecendo 🌟" }
+]
+
+const breathingExercises = [
+  {
+    title: "Respiração 4-7-8",
+    steps: [
+      "Inspire pelo nariz contando até 4",
+      "Segure a respiração contando até 7",
+      "Expire pela boca contando até 8",
+      "Repita mais 2 vezes"
+    ]
+  },
+  {
+    title: "Atenção Plena",
+    steps: [
+      "Feche os olhos suavemente",
+      "Observe 5 coisas que você pode ouvir",
+      "Sinta 4 coisas que você pode tocar",
+      "Perceba 3 coisas que você pode ver",
+      "Respire fundo e volte ao presente"
+    ]
+  },
+  {
+    title: "Ancoragem no Corpo",
+    steps: [
+      "Pressione seus pés no chão",
+      "Sinta o peso do seu corpo na cadeira",
+      "Aperte e relaxe suas mãos 3 vezes",
+      "Respire profundamente",
+      "Você está seguro aqui e agora"
+    ]
+  }
+]
+
+export default function RefocusApp() {
+  const [startDate, setStartDate] = useState<Date | null>(null)
+  const [substance, setSubstance] = useState<Substance | null>(null)
+  const [currentTime, setCurrentTime] = useState(new Date())
+  const [showOnboarding, setShowOnboarding] = useState(true)
+  const [showCrisisMode, setShowCrisisMode] = useState(false)
   const [exerciseStep, setExerciseStep] = useState(0)
-  const [breathCount, setBreathCount] = useState(0)
+  const [exerciseTimer, setExerciseTimer] = useState(60)
+  const [currentExercise, setCurrentExercise] = useState(0)
+  const [showChat, setShowChat] = useState(false)
+  const [messages, setMessages] = useState<Message[]>([])
+  const [inputMessage, setInputMessage] = useState("")
+  const [isTyping, setIsTyping] = useState(false)
+  const [motivationalPhrase, setMotivationalPhrase] = useState(motivationalPhrases[0])
+  const [showMilestone, setShowMilestone] = useState(false)
+  const [milestoneMessage, setMilestoneMessage] = useState("")
 
-  // Carregar dados do localStorage
+  // Atualizar tempo a cada segundo
   useEffect(() => {
-    const savedData = localStorage.getItem("abstinenceData")
-    if (savedData) {
-      const data = JSON.parse(savedData)
-      setDaysClean(data.daysClean || { alcohol: 0, tobacco: 0 })
-      
-      // Verificar se já fez check-in hoje
-      const today = new Date().toDateString()
-      const lastCheckIn = data.lastCheckIn
-      if (lastCheckIn === today) {
-        setTodayChecked(true)
-      }
-    }
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
 
-    const savedMessages = localStorage.getItem("chatMessages")
-    if (savedMessages) {
-      setMessages(JSON.parse(savedMessages))
+  // Carregar dados salvos
+  useEffect(() => {
+    const saved = localStorage.getItem("refocus-data")
+    if (saved) {
+      const data = JSON.parse(saved)
+      setStartDate(new Date(data.startDate))
+      setSubstance(data.substance)
+      setShowOnboarding(false)
     }
   }, [])
 
-  // Salvar dados
-  const saveData = (data: any) => {
-    localStorage.setItem("abstinenceData", JSON.stringify(data))
-  }
-
-  // Check-in diário
-  const handleCheckIn = (substance: "alcohol" | "tobacco", consumed: boolean) => {
-    const today = new Date().toDateString()
-    
-    const newDaysClean = { ...daysClean }
-    if (consumed) {
-      newDaysClean[substance] = 0
-      // Mensagem de apoio em caso de recaída
-      const supportMessage: Message = {
-        role: "assistant",
-        content: "Recaídas fazem parte do processo. O importante é que você voltou. Vamos continuar juntos, um dia de cada vez. 💙"
-      }
-      setMessages(prev => [...prev, supportMessage])
-      localStorage.setItem("chatMessages", JSON.stringify([...messages, supportMessage]))
-    } else {
-      newDaysClean[substance] = daysClean[substance] + 1
-    }
-
-    setDaysClean(newDaysClean)
-    setTodayChecked(true)
-    
-    saveData({
-      daysClean: newDaysClean,
-      lastCheckIn: today,
-      history: [] // Pode expandir para histórico completo
-    })
-  }
-
-  // Chat com IA
-  const sendMessage = async () => {
-    if (!userInput.trim()) return
-
-    const newUserMessage: Message = { role: "user", content: userInput }
-    const updatedMessages = [...messages, newUserMessage]
-    setMessages(updatedMessages)
-    setUserInput("")
-
-    // Simular resposta empática da IA
-    setTimeout(() => {
-      const responses = [
-        "Entendo como você se sente. Cada dia é uma vitória, e você está fazendo um trabalho incrível.",
-        "Você não está sozinho nessa jornada. Estou aqui para apoiar você sempre que precisar.",
-        "É normal ter momentos difíceis. O importante é que você está aqui, tentando. Isso já é muito corajoso.",
-        "Lembre-se: progresso, não perfeição. Cada pequeno passo conta.",
-        "Você é mais forte do que imagina. Vamos passar por isso juntos, um dia de cada vez.",
-        "Que bom que você compartilhou isso comigo. Como posso ajudar você agora?"
-      ]
-      
-      const aiResponse: Message = {
-        role: "assistant",
-        content: responses[Math.floor(Math.random() * responses.length)]
-      }
-      
-      const finalMessages = [...updatedMessages, aiResponse]
-      setMessages(finalMessages)
-      localStorage.setItem("chatMessages", JSON.stringify(finalMessages))
-    }, 1000)
-  }
-
-  // Exercício de 60 segundos
-  const startExercise = () => {
-    setShowExercise(true)
-    setExerciseStep(0)
-    setBreathCount(0)
-  }
-
-  const exerciseSteps = [
-    "Feche os olhos e respire fundo...",
-    "Inspire pelo nariz contando até 4...",
-    "Segure a respiração por 4 segundos...",
-    "Expire pela boca contando até 6...",
-    "Você está indo muito bem. Continue...",
-    "Sinta seu corpo relaxando...",
-    "A vontade vai passar. Você é forte.",
-    "Mais uma respiração profunda...",
-    "Você conseguiu! A vontade já está menor."
-  ]
-
+  // Rotacionar frases motivacionais
   useEffect(() => {
-    if (showExercise && exerciseStep < exerciseSteps.length) {
-      const timer = setTimeout(() => {
-        setExerciseStep(prev => prev + 1)
-        if (exerciseStep % 3 === 0) {
-          setBreathCount(prev => prev + 1)
-        }
-      }, 6000)
+    const interval = setInterval(() => {
+      setMotivationalPhrase(motivationalPhrases[Math.floor(Math.random() * motivationalPhrases.length)])
+    }, 8000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // Timer do exercício anti-recaída
+  useEffect(() => {
+    if (showCrisisMode && exerciseTimer > 0) {
+      const timer = setTimeout(() => setExerciseTimer(exerciseTimer - 1), 1000)
       return () => clearTimeout(timer)
-    } else if (exerciseStep >= exerciseSteps.length) {
-      setTimeout(() => setShowExercise(false), 2000)
     }
-  }, [showExercise, exerciseStep])
+    if (exerciseTimer === 0) {
+      setShowCrisisMode(false)
+      setExerciseTimer(60)
+      setExerciseStep(0)
+      alert("Parabéns! Você resistiu ao impulso 💙")
+    }
+  }, [showCrisisMode, exerciseTimer])
 
-  // Mensagem motivacional do dia
-  const dailyMotivation = [
-    "Hoje pode ser difícil, mas você não está sozinho. Vamos passar por isso juntos.",
-    "Cada dia limpo é uma vitória. Celebre seu progresso!",
-    "Você é mais forte do que qualquer vontade momentânea.",
-    "Um dia de cada vez. Você está fazendo um trabalho incrível.",
-    "Lembre-se do porquê você começou. Você merece essa mudança.",
-    "Pequenos passos levam a grandes conquistas. Continue!",
-    "Você já provou que é capaz. Hoje não será diferente."
-  ]
+  // Verificar marcos
+  useEffect(() => {
+    if (!startDate) return
+    const days = Math.floor((currentTime.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+    const milestone = milestones.find(m => m.days === days)
+    if (milestone && !showMilestone) {
+      setMilestoneMessage(milestone.message)
+      setShowMilestone(true)
+      setTimeout(() => setShowMilestone(false), 5000)
+    }
+  }, [currentTime, startDate])
 
-  const todayMotivation = dailyMotivation[new Date().getDay()]
+  const handleStart = (selectedSubstance: Substance) => {
+    const now = new Date()
+    setStartDate(now)
+    setSubstance(selectedSubstance)
+    setShowOnboarding(false)
+    localStorage.setItem("refocus-data", JSON.stringify({ startDate: now, substance: selectedSubstance }))
+  }
+
+  const calculateTime = () => {
+    if (!startDate) return { days: 0, hours: 0, minutes: 0, seconds: 0 }
+    const diff = currentTime.getTime() - startDate.getTime()
+    return {
+      days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+      hours: Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+      minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
+      seconds: Math.floor((diff % (1000 * 60)) / 1000)
+    }
+  }
+
+  const startCrisisMode = () => {
+    setShowCrisisMode(true)
+    setExerciseStep(0)
+    setExerciseTimer(60)
+    setCurrentExercise(Math.floor(Math.random() * breathingExercises.length))
+  }
+
+  const sendMessage = async () => {
+    if (!inputMessage.trim()) return
+
+    const userMessage = inputMessage
+    setInputMessage("")
+    setMessages(prev => [...prev, { role: "user", content: userMessage }])
+    setIsTyping(true)
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: userMessage, substance })
+      })
+
+      const data = await response.json()
+      setMessages(prev => [...prev, { role: "assistant", content: data.message }])
+    } catch (error) {
+      setMessages(prev => [...prev, { 
+        role: "assistant", 
+        content: "Estou aqui com você. Às vezes a conexão falha, mas você não está sozinho 💙" 
+      }])
+    } finally {
+      setIsTyping(false)
+    }
+  }
+
+  const time = calculateTime()
+
+  if (showOnboarding) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-green-50 to-blue-50 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full p-8 space-y-6 shadow-xl">
+          <div className="text-center space-y-2">
+            <Heart className="w-16 h-16 mx-auto text-blue-500" />
+            <h1 className="text-3xl font-bold text-gray-800">Refocus</h1>
+            <p className="text-gray-600">Um dia de cada vez, com você</p>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-center text-sm text-gray-600">O que você quer reduzir ou parar?</p>
+            <Button 
+              onClick={() => handleStart("alcohol")} 
+              className="w-full h-14 text-lg bg-blue-500 hover:bg-blue-600"
+            >
+              🍺 Álcool
+            </Button>
+            <Button 
+              onClick={() => handleStart("cigarette")} 
+              className="w-full h-14 text-lg bg-green-500 hover:bg-green-600"
+            >
+              🚬 Cigarro
+            </Button>
+            <Button 
+              onClick={() => handleStart("both")} 
+              className="w-full h-14 text-lg bg-purple-500 hover:bg-purple-600"
+            >
+              💪 Ambos
+            </Button>
+          </div>
+
+          <p className="text-xs text-center text-gray-500">
+            Seu progresso é privado e salvo apenas no seu dispositivo
+          </p>
+        </Card>
+      </div>
+    )
+  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-green-50 dark:from-gray-900 dark:to-gray-800 p-4 sm:p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-2 pt-4">
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-800 dark:text-gray-100">
-            Sua Jornada
-          </h1>
-          <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300">
-            {todayMotivation}
-          </p>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-green-50 to-blue-50">
+      {/* Header */}
+      <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200 p-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Heart className="w-6 h-6 text-blue-500" />
+            <h1 className="text-xl font-bold text-gray-800">Refocus</h1>
+          </div>
+          <Button 
+            variant="ghost" 
+            size="sm"
+            onClick={() => setShowChat(true)}
+            className="gap-2"
+          >
+            <MessageCircle className="w-5 h-5" />
+            Conversar
+          </Button>
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto p-4 space-y-6 pb-24">
+        {/* Frase Motivacional */}
+        <div className="text-center py-4 animate-in fade-in duration-500">
+          <p className="text-lg text-gray-700 font-medium">{motivationalPhrase}</p>
         </div>
 
-        {/* Exercício de 60 segundos - Modal */}
-        {showExercise && (
-          <Card className="fixed inset-4 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-md z-50 p-8 bg-gradient-to-br from-blue-100 to-green-100 dark:from-blue-900 dark:to-green-900 border-2 border-blue-300 dark:border-blue-700 shadow-2xl">
-            <div className="text-center space-y-6">
-              <Clock className="w-16 h-16 mx-auto text-blue-600 dark:text-blue-400 animate-pulse" />
-              <h3 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
-                Respire Comigo
-              </h3>
-              <p className="text-lg text-gray-700 dark:text-gray-200">
-                {exerciseSteps[exerciseStep] || "Você conseguiu!"}
-              </p>
-              <div className="space-y-2">
-                <Progress value={(exerciseStep / exerciseSteps.length) * 100} className="h-2" />
-                <p className="text-sm text-gray-600 dark:text-gray-300">
-                  Respirações: {breathCount}/3
-                </p>
+        {/* Contador Principal */}
+        <Card className="p-8 text-center space-y-4 shadow-lg bg-gradient-to-br from-white to-blue-50">
+          <Clock className="w-12 h-12 mx-auto text-blue-500" />
+          <div>
+            <p className="text-sm text-gray-600 mb-2">Você está há</p>
+            <div className="flex justify-center gap-4 flex-wrap">
+              <div>
+                <p className="text-4xl font-bold text-gray-800">{time.days}</p>
+                <p className="text-xs text-gray-500">dias</p>
+              </div>
+              <div>
+                <p className="text-4xl font-bold text-gray-800">{time.hours}</p>
+                <p className="text-xs text-gray-500">horas</p>
+              </div>
+              <div>
+                <p className="text-4xl font-bold text-gray-800">{time.minutes}</p>
+                <p className="text-xs text-gray-500">min</p>
+              </div>
+              <div>
+                <p className="text-4xl font-bold text-gray-800">{time.seconds}</p>
+                <p className="text-xs text-gray-500">seg</p>
               </div>
             </div>
-          </Card>
-        )}
-
-        {/* Contadores principais */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Card className="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-2 border-blue-200 dark:border-blue-800">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Álcool</h3>
-                <Heart className="w-6 h-6 text-blue-500" />
-              </div>
-              <div className="text-center">
-                <p className="text-5xl font-bold text-blue-600 dark:text-blue-400">{daysClean.alcohol}</p>
-                <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                  {daysClean.alcohol === 1 ? "dia limpo" : "dias limpos"}
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-2 border-green-200 dark:border-green-800">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Cigarro</h3>
-                <Sparkles className="w-6 h-6 text-green-500" />
-              </div>
-              <div className="text-center">
-                <p className="text-5xl font-bold text-green-600 dark:text-green-400">{daysClean.tobacco}</p>
-                <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                  {daysClean.tobacco === 1 ? "dia limpo" : "dias limpos"}
-                </p>
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Botão de emergência */}
-        <Card className="p-4 bg-gradient-to-r from-orange-100 to-red-100 dark:from-orange-900 dark:to-red-900 border-2 border-orange-300 dark:border-orange-700">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="text-center sm:text-left">
-              <p className="font-semibold text-gray-800 dark:text-gray-100">Sentindo vontade de recair?</p>
-              <p className="text-sm text-gray-600 dark:text-gray-300">Faça um exercício rápido de 60 segundos</p>
-            </div>
-            <Button 
-              onClick={startExercise}
-              size="lg"
-              className="bg-orange-500 hover:bg-orange-600 text-white w-full sm:w-auto"
-            >
-              <Clock className="w-5 h-5 mr-2" />
-              Começar Agora
-            </Button>
+            <p className="text-sm text-gray-600 mt-4">
+              {substance === "alcohol" && "sem álcool"}
+              {substance === "cigarette" && "sem cigarro"}
+              {substance === "both" && "sem álcool e cigarro"}
+            </p>
           </div>
         </Card>
 
-        {/* Tabs principais */}
-        <Tabs defaultValue="checkin" className="w-full">
-          <TabsList className="grid w-full grid-cols-3 bg-white/80 dark:bg-gray-800/80">
-            <TabsTrigger value="checkin" className="data-[state=active]:bg-blue-100 dark:data-[state=active]:bg-blue-900">
-              <Calendar className="w-4 h-4 mr-2" />
-              Check-in
-            </TabsTrigger>
-            <TabsTrigger value="chat" className="data-[state=active]:bg-green-100 dark:data-[state=active]:bg-green-900">
-              <MessageCircle className="w-4 h-4 mr-2" />
-              Conversar
-            </TabsTrigger>
-            <TabsTrigger value="progress" className="data-[state=active]:bg-purple-100 dark:data-[state=active]:bg-purple-900">
-              <TrendingUp className="w-4 h-4 mr-2" />
-              Progresso
-            </TabsTrigger>
-          </TabsList>
+        {/* Marcos */}
+        <Card className="p-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-yellow-500" />
+            <h3 className="font-semibold text-gray-800">Próximos Marcos</h3>
+          </div>
+          <div className="space-y-2">
+            {milestones.filter(m => m.days > time.days).slice(0, 3).map((milestone, i) => (
+              <div key={i} className="flex items-center justify-between text-sm">
+                <span className="text-gray-600">{milestone.days} dias</span>
+                <Progress 
+                  value={(time.days / milestone.days) * 100} 
+                  className="w-32 h-2"
+                />
+              </div>
+            ))}
+          </div>
+        </Card>
 
-          {/* Check-in diário */}
-          <TabsContent value="checkin" className="space-y-4">
-            <Card className="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm">
-              <h3 className="text-xl font-semibold mb-4 text-gray-800 dark:text-gray-100">
-                Como foi seu dia hoje?
-              </h3>
-              
-              {!todayChecked ? (
-                <div className="space-y-6">
-                  <div className="space-y-3">
-                    <p className="text-gray-700 dark:text-gray-200 font-medium">Você bebeu hoje?</p>
-                    <div className="flex gap-3">
-                      <Button 
-                        onClick={() => handleCheckIn("alcohol", false)}
-                        className="flex-1 bg-green-500 hover:bg-green-600 text-white h-12"
-                      >
-                        Não bebi
-                      </Button>
-                      <Button 
-                        onClick={() => handleCheckIn("alcohol", true)}
-                        variant="outline"
-                        className="flex-1 h-12 border-2"
-                      >
-                        Bebi
-                      </Button>
-                    </div>
-                  </div>
+        {/* Benefícios */}
+        <Card className="p-6 space-y-3 bg-gradient-to-br from-green-50 to-blue-50">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-green-500" />
+            <h3 className="font-semibold text-gray-800">Benefícios que você já está sentindo</h3>
+          </div>
+          <ul className="space-y-2 text-sm text-gray-700">
+            {time.days >= 1 && <li>✓ Seu corpo começou a se recuperar</li>}
+            {time.days >= 3 && <li>✓ Sua energia está aumentando</li>}
+            {time.days >= 7 && <li>✓ Seu sono está melhorando</li>}
+            {time.days >= 15 && <li>✓ Sua mente está mais clara</li>}
+            {time.days >= 30 && <li>✓ Sua saúde melhorou significativamente</li>}
+          </ul>
+        </Card>
+      </div>
 
-                  <div className="space-y-3">
-                    <p className="text-gray-700 dark:text-gray-200 font-medium">Você fumou hoje?</p>
-                    <div className="flex gap-3">
-                      <Button 
-                        onClick={() => handleCheckIn("tobacco", false)}
-                        className="flex-1 bg-green-500 hover:bg-green-600 text-white h-12"
-                      >
-                        Não fumei
-                      </Button>
-                      <Button 
-                        onClick={() => handleCheckIn("tobacco", true)}
-                        variant="outline"
-                        className="flex-1 h-12 border-2"
-                      >
-                        Fumei
-                      </Button>
-                    </div>
-                  </div>
+      {/* Botão Anti-Recaída Fixo */}
+      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/90 backdrop-blur-sm border-t border-gray-200">
+        <div className="max-w-2xl mx-auto">
+          <Button 
+            onClick={startCrisisMode}
+            className="w-full h-14 text-lg bg-red-500 hover:bg-red-600 gap-2 shadow-lg"
+          >
+            <Shield className="w-6 h-6" />
+            Estou com vontade - Me ajude agora
+          </Button>
+        </div>
+      </div>
 
-                  <div className="space-y-3 pt-4 border-t">
-                    <p className="text-gray-700 dark:text-gray-200 font-medium">Como você está se sentindo?</p>
-                    <Input 
-                      placeholder="Ex: ansioso, confiante, cansado..."
-                      value={feeling}
-                      onChange={(e) => setFeeling(e.target.value)}
-                      className="h-12"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-8 space-y-3">
-                  <div className="w-16 h-16 bg-green-100 dark:bg-green-900 rounded-full flex items-center justify-center mx-auto">
-                    <Heart className="w-8 h-8 text-green-600 dark:text-green-400" />
-                  </div>
-                  <p className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-                    Check-in de hoje completo!
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
-                    Volte amanhã para registrar seu progresso
-                  </p>
+      {/* Modal Modo Anti-Recaída */}
+      <Dialog open={showCrisisMode} onOpenChange={setShowCrisisMode}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-center text-xl">Você consegue 💙</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 py-4">
+            <div className="text-center">
+              <div className="text-6xl font-bold text-blue-500 mb-2">{exerciseTimer}s</div>
+              <p className="text-sm text-gray-600">Respire comigo por 60 segundos</p>
+            </div>
+
+            <Card className="p-6 bg-blue-50 space-y-3">
+              <h4 className="font-semibold text-gray-800">{breathingExercises[currentExercise].title}</h4>
+              <ol className="space-y-2 text-sm text-gray-700">
+                {breathingExercises[currentExercise].steps.map((step, i) => (
+                  <li key={i} className={exerciseStep === i ? "font-bold text-blue-600" : ""}>
+                    {i + 1}. {step}
+                  </li>
+                ))}
+              </ol>
+            </Card>
+
+            <Button 
+              onClick={() => setExerciseStep(Math.min(exerciseStep + 1, breathingExercises[currentExercise].steps.length - 1))}
+              className="w-full"
+              variant="outline"
+            >
+              Próximo passo
+            </Button>
+
+            <p className="text-xs text-center text-gray-500">
+              O impulso passa. Você é mais forte do que ele.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Chat com Psicóloga IA */}
+      <Dialog open={showChat} onOpenChange={setShowChat}>
+        <DialogContent className="max-w-2xl h-[600px] flex flex-col p-0">
+          <DialogHeader className="p-4 border-b">
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-blue-500" />
+              Conversar com a Psicóloga
+            </DialogTitle>
+            <p className="text-xs text-gray-500">Estou aqui para te ouvir, sem julgamentos</p>
+          </DialogHeader>
+
+          <ScrollArea className="flex-1 p-4">
+            <div className="space-y-4">
+              {messages.length === 0 && (
+                <div className="text-center py-8 space-y-2">
+                  <Heart className="w-12 h-12 mx-auto text-blue-400" />
+                  <p className="text-gray-600">Olá! Como você está se sentindo hoje?</p>
+                  <p className="text-sm text-gray-500">Pode me contar o que quiser, estou aqui para te apoiar</p>
                 </div>
               )}
-            </Card>
-          </TabsContent>
-
-          {/* Chat com IA */}
-          <TabsContent value="chat" className="space-y-4">
-            <Card className="p-4 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm h-[500px] flex flex-col">
-              <div className="flex-1 overflow-y-auto space-y-4 mb-4">
-                {messages.map((msg, idx) => (
-                  <div 
-                    key={idx}
-                    className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                  >
-                    <div 
-                      className={`max-w-[80%] p-3 rounded-2xl ${
-                        msg.role === "user" 
-                          ? "bg-blue-500 text-white" 
-                          : "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100"
-                      }`}
-                    >
-                      <p className="text-sm sm:text-base">{msg.content}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              
-              <div className="flex gap-2">
-                <Input 
-                  placeholder="Escreva como você está se sentindo..."
-                  value={userInput}
-                  onChange={(e) => setUserInput(e.target.value)}
-                  onKeyPress={(e) => e.key === "Enter" && sendMessage()}
-                  className="flex-1"
-                />
-                <Button onClick={sendMessage} className="bg-blue-500 hover:bg-blue-600">
-                  Enviar
-                </Button>
-              </div>
-            </Card>
-          </TabsContent>
-
-          {/* Progresso */}
-          <TabsContent value="progress" className="space-y-4">
-            <Card className="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm">
-              <h3 className="text-xl font-semibold mb-6 text-gray-800 dark:text-gray-100">
-                Seu Progresso
-              </h3>
-              
-              <div className="space-y-6">
-                <div>
-                  <div className="flex justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Álcool</span>
-                    <span className="text-sm text-gray-600 dark:text-gray-300">{daysClean.alcohol} dias</span>
-                  </div>
-                  <Progress value={Math.min((daysClean.alcohol / 30) * 100, 100)} className="h-3" />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Meta: 30 dias
-                  </p>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Cigarro</span>
-                    <span className="text-sm text-gray-600 dark:text-gray-300">{daysClean.tobacco} dias</span>
-                  </div>
-                  <Progress value={Math.min((daysClean.tobacco / 30) * 100, 100)} className="h-3" />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Meta: 30 dias
-                  </p>
-                </div>
-
-                <div className="pt-4 border-t space-y-3">
-                  <h4 className="font-semibold text-gray-800 dark:text-gray-100">Conquistas</h4>
-                  <div className="grid grid-cols-2 gap-3">
-                    {daysClean.alcohol >= 1 && (
-                      <div className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg text-center">
-                        <p className="text-2xl">🎯</p>
-                        <p className="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">Primeiro dia</p>
-                      </div>
-                    )}
-                    {daysClean.alcohol >= 7 && (
-                      <div className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg text-center">
-                        <p className="text-2xl">⭐</p>
-                        <p className="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">1 semana</p>
-                      </div>
-                    )}
-                    {daysClean.tobacco >= 1 && (
-                      <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-lg text-center">
-                        <p className="text-2xl">💪</p>
-                        <p className="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">Começou!</p>
-                      </div>
-                    )}
-                    {daysClean.tobacco >= 7 && (
-                      <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-lg text-center">
-                        <p className="text-2xl">🏆</p>
-                        <p className="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">1 semana</p>
-                      </div>
-                    )}
+              {messages.map((msg, i) => (
+                <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <div className={`max-w-[80%] p-3 rounded-2xl ${
+                    msg.role === "user" 
+                      ? "bg-blue-500 text-white" 
+                      : "bg-gray-100 text-gray-800"
+                  }`}>
+                    <p className="text-sm">{msg.content}</p>
                   </div>
                 </div>
-              </div>
-            </Card>
-          </TabsContent>
-        </Tabs>
-      </div>
+              ))}
+              {isTyping && (
+                <div className="flex justify-start">
+                  <div className="bg-gray-100 p-3 rounded-2xl">
+                    <p className="text-sm text-gray-500">Digitando...</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-4 border-t">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                onKeyPress={(e) => e.key === "Enter" && sendMessage()}
+                placeholder="Digite sua mensagem..."
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <Button onClick={sendMessage} className="rounded-full px-6">
+                Enviar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Toast de Marco */}
+      {showMilestone && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 bg-white shadow-2xl rounded-2xl p-6 max-w-sm animate-in slide-in-from-top duration-500 border-2 border-yellow-400">
+          <div className="text-center space-y-2">
+            <Trophy className="w-12 h-12 mx-auto text-yellow-500" />
+            <p className="font-semibold text-gray-800">{milestoneMessage}</p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

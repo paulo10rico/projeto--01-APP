@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sua Jornada - Abstinência",
-  description: "Aplicativo de apoio para abstinência de álcool e cigarro",
+  title: "Refocus - Um dia de cada vez",
+  description: "Apoio acolhedor para abstinência de álcool e cigarro",
 };
 
 export default function RootLayout({
